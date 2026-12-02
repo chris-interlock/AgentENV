@@ -36,10 +36,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-655af913.js";
+            window.path_to_searchindex_js = "../../searchindex-3beb11cd.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-d7504e7d.js"></script>
+        <script src="../../toc-3d33405e.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,8 +182,8 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="starting-a-sandbox"><a class="header" href="#starting-a-sandbox">Starting a Sandbox</a></h1>
-<p>There are two ways to start a sandbox: warm start from a reusable template or
-snapshot, or cold start directly from an OCI image.</p>
+<p>Start a sandbox from a reusable template or snapshot, directly from an OCI image,
+or from a multi-service <a href="#compose-projects">Compose project</a>.</p>
 <h2 id="from-a-template-or-snapshot"><a class="header" href="#from-a-template-or-snapshot">From a Template or Snapshot</a></h2>
 <p>Before using a warm start, create a <a href="../templates/index.html">template</a> or a
 <a href="../snapshots/index.html">snapshot</a>. You can then start any number of sandboxes from its alias or ID:</p>
@@ -206,7 +206,9 @@ aenv start 018f0d93-aaaa-bbbb-cccc-0123456789ab
 <tbody>
 <tr><td><code>&lt;template-or-snapshot&gt;</code></td><td>Required</td><td>Template or snapshot ID or alias.</td></tr>
 <tr><td><code>--timeout &lt;seconds&gt;</code></td><td><code>300</code></td><td>Set the sandbox TTL. The sandbox auto-pauses when it reaches the TTL; see <a href="./auto-eviction.html">Auto-Eviction</a>.</td></tr>
-<tr><td><code>--volume &lt;mount-path&gt;=&lt;volume&gt;</code></td><td>None</td><td>Mount a persistent volume by ID or name. Repeat the option to mount multiple volumes.</td></tr>
+<tr><td><code>--volume &lt;mount-path&gt;=&lt;volume&gt;</code></td><td>None</td><td>Mount a persistent volume by ID or name. Repeat the option to mount multiple volumes. Not allowed when the snapshot already has volume mounts.</td></tr>
+<tr><td><code>--image-mount &lt;mount-path&gt;=&lt;image&gt;</code></td><td>None</td><td>Attach a writable drive from an image; see <a href="#attach-image-drives">Attach image drives</a>. Repeatable. Not allowed when the snapshot already has volume mounts or attached drives.</td></tr>
+<tr><td><code>--image-mount-ro &lt;mount-path&gt;=&lt;image&gt;</code></td><td>None</td><td>Attach a read-only drive from an image. Repeatable. Not allowed when the snapshot already has volume mounts or attached drives.</td></tr>
 <tr><td><code>-d</code>, <code>--detach</code></td><td>Off</td><td>Print the sandbox ID and exit instead of attaching an interactive shell.</td></tr>
 </tbody>
 </table>
@@ -237,13 +239,15 @@ aenv start --cold ubuntu:24.04 --cpu 4 --memory 4096 --disk-size-mb 65536
 <tr><th>Argument or option</th><th>Default</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>&lt;image&gt;</code></td><td>Required</td><td>External OCI image reference.</td></tr>
+<tr><td><code>&lt;image&gt;</code></td><td>Required</td><td>External OCI image reference, published image digest (<code>sha256:...</code>), or image tag (<code>aenv/name:tag</code>).</td></tr>
 <tr><td><code>--cold</code></td><td>Required for an OCI image</td><td>Cold start directly from <code>&lt;image&gt;</code>.</td></tr>
 <tr><td><code>--timeout &lt;seconds&gt;</code></td><td><code>300</code></td><td>Set the sandbox TTL. The sandbox auto-pauses when it reaches the TTL; see <a href="./auto-eviction.html">Auto-Eviction</a>.</td></tr>
 <tr><td><code>--cpu &lt;count&gt;</code></td><td><code>[machine].vcpu_count</code> from your AgentENV config file</td><td>Set the sandbox’s vCPU count. Alias: <code>--cpu-count</code>.</td></tr>
 <tr><td><code>--memory &lt;MiB&gt;</code></td><td><code>[machine].mem_size_mib</code> from your config file</td><td>Set sandbox memory. Aliases: <code>--memory-mb</code>, <code>--mem</code>.</td></tr>
 <tr><td><code>--disk-size-mb &lt;MiB&gt;</code></td><td>Source image virtual size</td><td>Set root filesystem size. The value must be greater than zero and divisible by 1024 MiB. Alias: <code>--disk-mb</code>.</td></tr>
 <tr><td><code>--volume &lt;mount-path&gt;=&lt;volume&gt;</code></td><td>None</td><td>Mount a persistent volume by ID or name. Repeat the option to mount multiple volumes.</td></tr>
+<tr><td><code>--image-mount &lt;mount-path&gt;=&lt;image&gt;</code></td><td>None</td><td>Attach a writable drive from an image; see <a href="#attach-image-drives">Attach image drives</a>. Repeatable.</td></tr>
+<tr><td><code>--image-mount-ro &lt;mount-path&gt;=&lt;image&gt;</code></td><td>None</td><td>Attach a read-only drive from an image. Repeatable.</td></tr>
 <tr><td><code>-d</code>, <code>--detach</code></td><td>Off</td><td>Print the sandbox ID and exit instead of attaching an interactive shell.</td></tr>
 </tbody>
 </table>
@@ -260,6 +264,373 @@ default. Shrinking below the source image size requires
 applies only when creating a fresh writable root filesystem, not to read-only
 images, images with an existing upper layer, or snapshot resume. Sandbox
 responses report the effective size as <code>diskSizeMB</code>.</p>
+<h2 id="attach-image-drives"><a class="header" href="#attach-image-drives">Attach image drives</a></h2>
+<p>Warm and cold starts can attach image filesystems as drives at guest paths:</p>
+<pre><code class="language-bash">aenv start my-template \
+  --image-mount /workspace=aenv/repo:main \
+  --image-mount-ro /mnt/models=aenv/models:v1
+</code></pre>
+<p>The CLI sends these as <code>attachedDrives</code> entries, on <code>POST /v2/sandboxes</code> for
+warm starts and on <code>POST /sandboxes-cold</code> for cold starts. Each entry has a
+<code>driveID</code>, a <code>source.image</code>, and optional <code>mountPath</code>, <code>subPath</code>, <code>readOnly</code>,
+and <code>diskSizeMB</code>. The API defaults <code>readOnly</code> to <code>true</code>; the CLI sets it to
+<code>false</code> for <code>--image-mount</code> and derives <code>driveID</code> from the mount path, such as
+<code>image_mnt_models</code> for <code>/mnt/models</code>. The image accepts the same references as
+a cold-start <code>&lt;image&gt;</code>.</p>
+<p>An attached drive belongs to its sandbox and is removed with it. Writes are not
+kept elsewhere; use a <a href="../volumes/index.html">volume</a> for data that must outlive
+the sandbox.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Operation</th><th>Attached drives</th></tr>
+</thead>
+<tbody>
+<tr><td>Snapshot</td><td>Captures each drive’s current state into the snapshot.</td></tr>
+<tr><td>Launch from a snapshot</td><td>Restores the captured drives. Providing <code>attachedDrives</code>, including an empty array, is rejected when the snapshot has volume mounts or attached drives.</td></tr>
+<tr><td>Fork</td><td>Gives each child its own copy of the drive state.</td></tr>
+<tr><td>Pause and resume</td><td>Keeps the drives and their writes.</td></tr>
+</tbody>
+</table>
+</div>
+<p>On a warm start, attached drives and new volumes share the snapshot’s reserved
+drive slots, so their combined count cannot exceed the slots it has free.
+Snapshots captured before reserved slots existed have none.</p>
+<h2 id="build-reusable-images"><a class="header" href="#build-reusable-images">Build reusable images</a></h2>
+<p>To build a standalone image, run <code>aenv build --image --name my-app ./app</code>. The
+command prints the published <code>sha256:...</code> reference on stdout; build progress
+goes to stderr. Use that reference, or a tag such as <code>aenv/my-app:latest</code>, in a
+sandbox <code>image</code> field, or cold start it with <code>aenv start --cold sha256:...</code>.
+Dockerfile, build arguments, secrets, cache, progress, and timeout flags work as
+for template builds. Startup overrides and sandbox resource flags do not apply
+to image builds; worker resources come from the server configuration.</p>
+<p>Images are referenced by the SHA256 of its canonical OverlayBD
+image description (<code>sha256:...</code>), rather than its original OCI manifest digest.
+The description binds the ordered layer digests, platform, and OCI runtime
+configuration, including entrypoint, command, environment, and healthcheck.
+Descriptions live at <code>images/descriptions/{digest}.json</code>; layer data uses the
+same content-addressed managed-layer storage as snapshots. Node-local paths are
+materialized on resolution and are not part of the image identity.</p>
+<p>Builders and runtime nodes must use the same repository. Every compatible node
+with repository access can resolve an image independently of the build node’s
+cache. Local cache eviction does not remove published images. With a POSIX
+backend, cross-node use requires a shared filesystem. Publication completes
+before status becomes <code>ready</code>; failed publication does not expose a usable build
+result. Uploaded immutable objects may remain for reuse after a failed build.</p>
+<p>Image builds use the template build API. <code>POST /v3/templates</code> with
+<code>"imageOnly": true</code> creates the build; <code>name</code> (optionally <code>name:tag</code>) and <code>tags</code>
+name the image, and no template is created. The builder, status, and logs
+endpoints under <code>/templates/{templateID}/builds/{buildID}</code> then work as for a
+Dockerfile template build, and a ready status reports <code>imageDigest</code>. The build
+record lives at <code>images/builds/{buildID}.json</code>, so any node reports the
+status after the worker exits. <code>DELETE /templates/{templateID}</code> removes the
+build record and logs and keeps the published image and its tags. Upgrade the
+server, gateway, and CLI together to use image builds.</p>
+<h3 id="tag-images"><a class="header" href="#tag-images">Tag images</a></h3>
+<p>An image tag is a mutable <code>name:tag</code> pointer to one image built under that
+name. Reference it as <code>aenv/name:tag</code> wherever a <code>sha256:...</code> image reference
+is accepted, for example <code>aenv start --cold aenv/my-app:v1</code>. Omitting <code>:tag</code>
+means <code>latest</code>. The name uses lowercase letters and digits joined by single
+<code>.</code>, <code>_</code>, or <code>-</code>; the tag uses letters, digits, <code>.</code>, <code>_</code>, and <code>-</code> and does not
+start with <code>.</code> or <code>-</code>. Each is at most 128 characters. Short names under
+<code>aenv/</code> always refer to tags; reference an OCI image in a registry’s <code>aenv</code>
+namespace by its full name, such as <code>docker.io/aenv/app:v1</code>.</p>
+<p>Tags belong to their image name, like template tags. A build points the tag in
+<code>--name NAME:TAG</code> and every <code>--tag TAG</code> at its image, or <code>latest</code> if neither is
+given. Tags live at <code>images/tags/{name}/{tag}.json</code> in the shared repository.</p>
+<p>A tag resolves to its digest when a sandbox, volume, or template build uses it.
+Sandboxes, snapshots, and node caches record only the digest, so moving a tag
+later does not change existing workloads. Each tag resolution reads one more
+repository object than a digest reference.</p>
+<h3 id="published-copies-of-pulled-images"><a class="header" href="#published-copies-of-pulled-images">Published copies of pulled images</a></h3>
+<p>When a cold start, an image drive, a volume, or a template build pulls a
+standard OCI image, the server publishes the converted image to the shared
+repository in the background and tags it with the image’s full reference:
+pulling <code>python:3.12</code> publishes <code>aenv/docker.io/library/python:3.12</code>. Other
+nodes can then start it from the repository without the registry or a
+conversion:</p>
+<pre><code class="language-bash">aenv start ubuntu --image-mount-ro /mnt/python=aenv/docker.io/library/python:3.12
+</code></pre>
+<p><code>[image.resolver].publish_pulled_images</code> (default <code>true</code>) turns this on, and
+<code>publish_pulled_registries</code> (default <code>[]</code>, every registry) limits it to the
+listed registry hosts.</p>
+<p>To publish an image without starting anything, run <code>aenv pull --image</code>. It
+waits for the publication and prints the published reference, whatever the two
+settings say:</p>
+<pre><code class="language-bash">aenv pull --image python:3.12
+</code></pre>
+<p>Resolving <code>python:3.12</code> itself does not change and never reads the
+repository. Build names have a single segment, so these tags never meet the
+tags of <code>aenv build --image</code>. Publication does not delay or fail the pull; a
+failure is logged and retried on a later pull. The tag records the source
+manifest, so an unchanged image is not published again, and a pull of a new
+upstream manifest moves the tag. A tag that points to an image of another
+architecture is left unchanged.</p>
+<p>Images pulled with <code>fromImageRegistry</code> credentials, OverlayBD-native images
+and referrers, the Dockerfile builder image, references pinned by digest, and
+registries with a port are not published; <code>aenv pull --image</code> rejects them.
+Set <code>publish_pulled_images = false</code> to disable background publication. There
+is no API to
+remove published copies; delete <code>images/tags/&lt;host&gt;/...</code> and the matching
+<code>images/descriptions/</code> entries in the repository by hand.</p>
+<h2 id="compose-projects"><a class="header" href="#compose-projects">Compose projects</a></h2>
+<p><code>aenv compose up</code> runs a Docker Compose project inside one sandbox. It uses
+only the existing sandbox API: the CLI plans the project locally, builds the
+services that declare <a href="#build-service-images"><code>build</code></a>, cold starts a Compose guest image with one writable
+<a href="#attach-image-drives">image drive</a> per service, and starts the services
+through envd. Services that use the same source image still get separate
+drives. Inside the VM, <code>containerd-plain-snapshotter</code> registers each mounted
+root filesystem with Docker and keeps its image configuration (entrypoint,
+command, environment, user, working directory, healthcheck, and volumes).</p>
+<h3 id="prepare-the-guest-image-and-planner"><a class="header" href="#prepare-the-guest-image-and-planner">Prepare the guest image and planner</a></h3>
+<p>The Compose runtime supports Linux x86-64 nodes. The CLI bundles the guest image
+source from <code>images/compose</code>. Without <code>--base-image</code>, the first
+<code>aenv compose up</code> builds it like <code>aenv build --image</code> with the server’s
+<a href="../templates/creating.html">template builder</a> and publishes it as
+<code>aenv/aenv-compose:&lt;fingerprint&gt;</code>, where the fingerprint covers the bundled
+source. Later runs, from any node sharing the repository, reuse it, and a CLI
+with a changed guest image builds a new one. The first build takes a few minutes
+and needs the bundled <code>aenv-buildctl</code>; the builder must reach Docker Hub and
+<code>download.docker.com</code>.</p>
+<p>To use your own image instead, build <code>images/compose</code> and pass it with
+<code>--base-image</code>:</p>
+<pre><code class="language-bash">aenv build --image --name my-compose images/compose
+aenv compose up --base-image aenv/my-compose:latest -f compose.yaml
+</code></pre>
+<p>The CLI installers place the planner, <code>aenv-compose-plan</code>, next to <code>aenv</code>. For a
+source build, run <code>go -C services build -o bin/aenv-compose-plan ./compose/cmd</code>
+and pass the result with <code>--planner</code>, or copy it next to <code>aenv</code>.</p>
+<p>Docker in the guest needs netfilter, bridge, and veth support, which the default
+KVM guest kernel provides. A node that downloaded <code>vmlinux-6.18</code> before the
+kernel asset was rebuilt with iptables support keeps the old file; remove
+<code>&lt;deps_path&gt;/kernel/vmlinux-6.18/vmlinux.bin</code> so the node downloads it again.
+Image drives also need the block device pool (<code>[pool.block]</code>, enabled by
+default).</p>
+<h3 id="create-a-sandbox"><a class="header" href="#create-a-sandbox">Create a sandbox</a></h3>
+<pre><code class="language-bash">cat &gt; compose.yaml &lt;&lt;'YAML'
+services:
+  web:
+    image: nginx:1.27-alpine
+    ports: ["8080:80"]
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 1s
+      retries: 30
+    volumes: ["data:/data"]
+volumes:
+  data: {}
+YAML
+aenv compose up -f compose.yaml --cpu 2 --memory 2048 --timeout 600
+</code></pre>
+<p>The command waits until every service is running, or healthy if it has a
+healthcheck, prints only the sandbox ID on stdout, and exits without attaching a
+shell. Each invocation creates a new sandbox. Manage it with <code>aenv exec</code>,
+<code>connect</code>, <code>pause</code>, <code>resume</code>, <code>snapshot</code>, and <code>delete</code>. As with Docker Compose,
+containers are named <code>PROJECT-SERVICE-1</code>.</p>
+<p>The project options behave as in Docker Compose:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Argument or option</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>-f</code>, <code>--file &lt;path&gt;</code></td><td><code>compose.yaml</code>, <code>compose.yml</code>, <code>docker-compose.yml</code> or <code>docker-compose.yaml</code> in the current or a parent directory, with its override file</td><td>Compose file. Repeatable; later files are merged into earlier ones. <code>-</code> reads stdin.</td></tr>
+<tr><td><code>--project-directory &lt;dir&gt;</code></td><td>First Compose file’s directory; current directory for stdin</td><td>Project directory, which relative paths and the default <code>.env</code> file resolve against.</td></tr>
+<tr><td><code>--env-file &lt;path&gt;</code></td><td><code>.env</code> in the project directory</td><td>Interpolation environment file. Repeatable.</td></tr>
+<tr><td><code>-p</code>, <code>--project-name &lt;name&gt;</code></td><td>Compose <code>name</code>, <code>COMPOSE_PROJECT_NAME</code>, or the project directory’s name</td><td>Project name. Also prefixes built service image names. <code>--name</code> is an alias.</td></tr>
+<tr><td><code>--profile &lt;name&gt;</code></td><td><code>COMPOSE_PROFILES</code></td><td>Enable an optional Compose profile. Repeatable.</td></tr>
+<tr><td><code>--env &lt;KEY=VALUE&gt;</code></td><td>None</td><td>Set a process environment variable for the project, overriding the inherited one. Repeatable; the last value wins. Empty values are allowed.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The other options configure the sandbox:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Argument or option</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--base-image &lt;image&gt;</code></td><td>Bundled image, built on first use</td><td>Compose guest image built from <code>images/compose/Dockerfile</code>.</td></tr>
+<tr><td><code>--no-build</code></td><td>Off</td><td>Do not build services; use their published <code>aenv/PROJECT-SERVICE:latest</code> images.</td></tr>
+<tr><td><code>--timeout &lt;seconds&gt;</code></td><td><code>300</code></td><td>Sandbox TTL once the services are ready.</td></tr>
+<tr><td><code>--startup-timeout &lt;seconds&gt;</code></td><td><code>300</code></td><td>Time allowed for Docker readiness, image registration, and <code>docker compose up --wait</code>.</td></tr>
+<tr><td><code>--cpu &lt;count&gt;</code></td><td><code>[machine].vcpu_count</code></td><td>Set the sandbox’s vCPU count. Alias: <code>--cpu-count</code>.</td></tr>
+<tr><td><code>--memory &lt;MiB&gt;</code></td><td><code>[machine].mem_size_mib</code></td><td>Set sandbox memory. Aliases: <code>--memory-mb</code>, <code>--mem</code>.</td></tr>
+<tr><td><code>--disk-size-mb &lt;MiB&gt;</code></td><td>Guest image virtual size</td><td>Set the root filesystem size, which holds named volumes. Must be divisible by 1024 MiB. Alias: <code>--disk-mb</code>.</td></tr>
+<tr><td><code>--planner &lt;path&gt;</code></td><td><code>aenv-compose-plan</code> next to <code>aenv</code></td><td>Compose planner executable.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>aenv compose up</code> runs these steps:</p>
+<ol>
+<li>Run the planner locally. It loads the project with
+<a href="https://github.com/compose-spec/compose-go">compose-go</a> as Docker Compose
+does, then checks that the sandbox can run it; an unsupported project fails
+here without building anything or creating a sandbox.</li>
+<li>Build the services that declare <code>build</code>, as described in
+<a href="#build-service-images">Build service images</a>, unless <code>--no-build</code> is set.</li>
+<li>Create the sandbox with <code>POST /sandboxes-cold</code>. Service <code>N</code> gets the writable
+attached drive <code>compose_N</code>, mounted at <code>/mnt/compose_N</code>. If the bundled
+image is not published yet, the server rejects the request before creating
+a sandbox; the CLI builds the image and retries once.</li>
+<li>Read the service image configurations, which the node publishes in instance
+metadata, and register each drive under a placeholder image name.</li>
+<li>Run <code>docker compose up --wait --pull never --no-build</code> with a clean
+environment and the project name, passing the rendered project on stdin.</li>
+<li>Set the sandbox TTL to <code>--timeout</code>.</li>
+</ol>
+<p>The sandbox is <code>Running</code> during startup. If a step fails, or you press Ctrl-C,
+the CLI deletes the sandbox and exits non-zero. If <code>aenv</code> is killed instead, the
+sandbox expires after <code>--startup-timeout</code> plus 60 seconds and then auto-pauses;
+delete it with <code>aenv delete</code>. Guest daemon logs are under
+<code>/var/log/agentenv-compose</code>.</p>
+<p>The project is loaded on the CLI machine exactly as <code>docker compose config</code>
+loads it: <code>include</code>, <code>extends</code>, multiple files, <code>!reset</code> and <code>!override</code>
+tags, <code>.env</code> and <code>env_file</code> files, and interpolation from the process
+environment all behave as in Docker Compose. The rendered project contains the
+resolved values, so the guest neither reads these files nor interpolates again:
+literal <code>$$</code> and dollars in variable values reach the containers unchanged. The
+node pulls service images with its own registry credentials. Published TCP ports are reachable through the
+sandbox proxy, and services reach one another by service name.</p>
+<p>Compose sandboxes support pause and resume, snapshots, and forks. VM snapshots
+keep the running Docker, containerd, and snapshotter processes, so restoring
+one does not register images or start Compose again. A fork gives each child its
+own copy of the service drives.</p>
+<h3 id="build-service-images"><a class="header" href="#build-service-images">Build service images</a></h3>
+<p>If services specify <code>build</code>, <code>aenv compose up</code> builds them before creating the
+sandbox, as Docker Compose does, and starts each from the image it just built.
+To build without starting a sandbox, use <code>aenv compose build</code>, which writes a
+single Compose file that runs the built services from their images, so the
+project starts from that file without building again:</p>
+<pre><code class="language-bash">aenv compose up
+aenv compose build
+aenv compose up -f compose.aenv.yaml
+aenv compose up --no-build
+</code></pre>
+<p><code>aenv compose up</code> builds on every run; BuildKit’s cache shortens repeated
+builds. With <code>--no-build</code>, it skips building and starts each service from
+<code>aenv/PROJECT-SERVICE:latest</code>, which an earlier <code>aenv compose build</code> or
+<code>aenv compose up</code> with the same project name published. If that image does not
+exist, the server rejects the request before creating a sandbox.
+<code>aenv compose up</code> builds with the default BuildKit options and <code>no_cache</code> from
+the Compose file; for <code>--no-cache</code>, <code>--timeout</code>, or registry pushes, run
+<code>aenv compose build</code> first.</p>
+<p>Building uses only existing APIs. The CLI runs the planner locally, then builds
+each active service that declares <code>build</code> with the server’s
+<a href="../templates/creating.html">template builder</a>, as <code>aenv build --image</code> does. The
+server converts each image to OverlayBD and publishes it to the shared
+repository; no registry is required. Services that specify only <code>image</code> are
+kept unchanged, except that, as in Docker Compose, a service whose <code>image</code> names
+the image another service builds runs that built image instead of pulling it.
+<code>aenv compose build</code> does not start a sandbox.</p>
+<p>Like Docker Compose, each service’s image is named <code>PROJECT-SERVICE</code> and tagged
+<code>latest</code>, so it can also be referenced as <code>aenv/PROJECT-SERVICE:latest</code>. The
+project name is chosen as in Docker Compose; set it with <code>-p</code>. Service names are
+lowercased, and other characters become single <code>-</code> separators. Each service build
+leaves a build record, which <code>DELETE /templates/{buildID}</code> removes while keeping
+the image and its tags.</p>
+<p><code>aenv compose build</code> accepts the project options of <code>aenv compose up</code>, including
+<code>--planner</code>, and these options:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>--output &lt;path&gt;</code></td><td><code>compose.aenv.yaml</code> in the project directory</td><td>Compose file to write. An existing file is replaced only if an earlier <code>aenv compose build</code> wrote it.</td></tr>
+<tr><td><code>--image-repository &lt;registry/repository&gt;</code></td><td>None</td><td>Also push each image to a unique tag in this repository and reference that tag.</td></tr>
+<tr><td><code>--registry-insecure</code></td><td>Off</td><td>Allow HTTP or untrusted TLS for <code>--image-repository</code> pushes.</td></tr>
+<tr><td><code>--no-cache</code>, <code>--buildctl</code>, <code>--progress</code>, <code>--timeout</code></td><td>As for <code>aenv build</code></td><td>BuildKit options. <code>--timeout</code> applies to each service.</td></tr>
+</tbody>
+</table>
+</div>
+<p>The builder uses the build fields <code>context</code>, <code>dockerfile</code>, <code>dockerfile_inline</code>,
+<code>args</code>, <code>target</code>, and <code>no_cache</code>. <code>secrets</code>, <code>ssh</code>, <code>additional_contexts</code>,
+<code>entitlements</code>, and <code>privileged</code> are rejected; the other build fields are
+ignored with a warning. Contexts must be local directories. As in Compose,
+relative contexts resolve against the project directory, Dockerfiles resolve
+against their context, and a context may lie outside the project directory; the
+CLI uploads every context the project names. Arguments without a value take the
+variable from the project environment, or keep their Dockerfile default. Images
+are built for the builder’s platform; the Compose runtime requires x86-64.</p>
+<p>The input files are not modified. The written file merges the project’s Compose
+files as <code>docker compose config --no-interpolate --no-normalize --no-path-resolution</code> does, and
+sets <code>name</code> to the project name. Each service that declares <code>build</code>, and each
+service that uses the image one of them builds, gets <code>image</code> set to the built
+image digest and loses <code>build</code> and <code>pull_policy</code>. Variables stay unexpanded and
+relative paths stay relative to the project directory, so the project’s <code>.env</code>
+and environment apply again when the project starts, and the file contains no
+environment values. The services of every profile remain. Comments are not
+kept, and <code>include</code> and <code>extends</code> are expanded. The content is JSON, which
+Compose reads as YAML:</p>
+<pre><code class="language-yaml"># Generated by aenv compose build.
+# Start the project from the built images with:
+#   aenv compose up -f /work/app/compose.aenv.yaml
+{
+  "name": "app",
+  "services": {
+    "app": {
+      "environment": [
+        "TOKEN=${TOKEN}"
+      ],
+      "image": "sha256:..."
+    }
+  }
+}
+</code></pre>
+<p>The generated command adds <code>--project-directory</code> when the file is outside the
+project directory, and repeats the build’s <code>--env-file</code> and <code>--profile</code> options.
+<code>--env</code> values are not written, so pass them again. Building again replaces the
+file with the new digests.
+Like <code>docker compose build</code>, <code>aenv compose build</code> checks only what building
+needs: the build fields and the platform of the services that declare <code>build</code>.
+The <a href="#supported-scope">runtime limits</a> apply when the project starts.
+Unsupported build fields and missing contexts or Dockerfiles are rejected
+before any builder is allocated. Services are built one at a time;
+<code>aenv compose build</code> writes the Compose file, and <code>aenv compose up</code> creates the
+sandbox, only after every build succeeds. Images built before a failure remain
+in the repository.</p>
+<p>With <code>--image-repository REGISTRY/REPOSITORY</code>, each build also pushes a unique
+tag, and the Compose file references those tags instead of digests. Use this
+to share images with consumers outside the AgentENV repository. BuildKit pushes
+with the CLI user’s Docker registry credentials, while runtime nodes pull with
+their own.
+The registry must be reachable from both the builder VM and the runtime node;
+for private addresses, the node’s <code>network.egress.always_denied_cidrs</code> must
+permit builder access, and the registry cannot run on the builder’s own node.</p>
+<h3 id="supported-scope"><a class="header" href="#supported-scope">Supported scope</a></h3>
+<p>Any project that Docker Compose loads is loaded the same way. <code>aenv compose up</code>
+then runs it with these limits:</p>
+<ul>
+<li>1–24 selected services with one container each. The rendered project is at
+most 4 MiB. <code>jobs</code>, <code>models</code>, and <code>provider</code> services are rejected.</li>
+<li><code>scale</code> and <code>deploy.replicas</code> above 1 are rejected. Only <code>linux/amd64</code>
+platforms are accepted. A <code>pre_start</code> hook must use its service’s image.</li>
+<li>Named volumes with the local driver, <code>tmpfs</code>, and bind mounts from guest
+paths. The project always runs in a new sandbox, a non-local platform, which
+the <a href="https://github.com/compose-spec/compose-spec/blob/main/container_spec.md#volumes">Compose Specification</a>
+requires to reject relative host paths. Bind sources that the project spells
+relative (<code>./</code>, <code>../</code>, <code>~</code>) are therefore rejected, and so are absolute
+sources in the project directory or an included project’s directory, such
+as <code>${PWD}/data</code>: they are equally files on the CLI machine. Other absolute
+sources are guest paths. Copy local files into the image instead. Named
+volumes live on the sandbox root disk; they are not AgentENV
+<a href="../volumes/index.html">volumes</a>.</li>
+<li>Bridge networks, and <code>network_mode</code> of <code>none</code>, <code>host</code>, <code>bridge</code>, or
+<code>service:&lt;name&gt;</code>.</li>
+<li>Fixed published TCP ports bound to all guest addresses. Port 49983 is
+reserved for envd.</li>
+<li>External volumes, networks, configs, and secrets, and configs and secrets
+read from files or environment variables, are rejected: the guest has
+neither the CLI machine’s files nor its environment. Inline config <code>content</code>
+works.</li>
+<li><code>develop</code> is ignored with a warning. Guest-only options such as
+<code>privileged</code>, <code>cap_add</code>, <code>devices</code>, and <code>sysctls</code> pass through, because the
+VM is the isolation boundary.</li>
+</ul>
 
                     </main>
 
