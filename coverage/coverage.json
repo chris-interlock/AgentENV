@@ -5,21 +5,21 @@
     "total": 0
   },
   "functions": {
-    "coverage": "77.18%",
-    "missed": 1532,
-    "total": 6714
+    "coverage": "78.61%",
+    "missed": 1539,
+    "total": 7195
   },
-  "generated_at": "2026-10-15T19:01:01Z",
+  "generated_at": "2026-12-02T18:21:16Z",
   "lines": {
-    "coverage": "81.12%",
-    "missed": 10685,
-    "total": 56603
+    "coverage": "81.13%",
+    "missed": 11466,
+    "total": 60775
   },
   "package": "workspace",
   "regions": {
-    "coverage": "79.74%",
-    "missed": 16456,
-    "total": 81234
+    "coverage": "77.66%",
+    "missed": 14197,
+    "total": 63556
   },
-  "run_url": "https://github.com/chris-interlock/AgentENV/actions/runs/38786831206"
+  "run_url": "https://github.com/chris-interlock/AgentENV/actions/runs/46935035095"
 }
